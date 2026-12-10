@@ -1,6 +1,97 @@
 # Changelog
 
-## 0.26.0
+## 0.27.0
+
+### Breaking Changes
+
+#### Processor renamed to enhancer
+
+Every type, function and enum value named "processor" is now named "enhancer".
+Signatures and behavior are unchanged. The old names are no longer available.
+
+##### What changed
+
+| Before (0.26.0) | Now |
+| --- | --- |
+| `AicProcessor` | `AicEnhancer` |
+| `AicProcessorContext` | `AicEnhancerContext` |
+| `AicProcessorParameter` | `AicEnhancerParameter` |
+| `AIC_PROCESSOR_PARAMETER_BYPASS` | `AIC_ENHANCER_PARAMETER_BYPASS` |
+| `AIC_PROCESSOR_PARAMETER_ENHANCEMENT_LEVEL` | `AIC_ENHANCER_PARAMETER_ENHANCEMENT_LEVEL` |
+| `aic_processor_*` | `aic_enhancer_*` |
+
+`aic_energy_vad_context_create` takes the renamed `const AicEnhancer *`.
+
+##### Before
+
+```c
+AicProcessor *processor = NULL;
+aic_processor_create(&processor, model, license_key, NULL);
+aic_processor_initialize(processor, sample_rate, block_size, false);
+
+AicProcessorContext *context = NULL;
+aic_processor_context_create(&context, processor);
+aic_processor_context_set_parameter(context, AIC_PROCESSOR_PARAMETER_ENHANCEMENT_LEVEL, 0.8f);
+
+aic_processor_process(processor, audio, block_size);
+```
+
+##### After
+
+```c
+AicEnhancer *enhancer = NULL;
+aic_enhancer_create(&enhancer, model, license_key, NULL);
+aic_enhancer_initialize(enhancer, sample_rate, block_size, false);
+
+AicEnhancerContext *context = NULL;
+aic_enhancer_context_create(&context, enhancer);
+aic_enhancer_context_set_parameter(context, AIC_ENHANCER_PARAMETER_ENHANCEMENT_LEVEL, 0.8f);
+
+aic_enhancer_process(enhancer, audio, block_size);
+```
+
+### New Features
+
+The following APIs are experimental. They are declared in the new header `aic_experimental.h` and may change or be removed.
+
+- `AicBatchEnhancer` and `AicBatchEnhancerStream` batch audio from multiple streams through a
+  shared enhancement model. `aic_batch_enhancer_create_cpu` runs the model on the CPU.
+  `aic_batch_enhancer_create_cuda` runs it on an NVIDIA GPU and is available in the glibc Linux
+  packages only; elsewhere it returns `AIC_ERROR_CODE_BACKEND_UNSUPPORTED`. The CUDA driver, cuBLAS
+  and cuDNN are loaded at runtime and need CUDA 13.0 or newer (driver R580+).
+- `AicHandoverDetector` predicts conversational turn handovers from streaming audio.
+
+`AicErrorCode` has new values. `AIC_ERROR_CODE_INVALID_OPERATION` can also be returned by the
+stable API (see Bug Fixes); the others are only returned by the experimental API:
+
+- `AIC_ERROR_CODE_INVALID_OPERATION`
+- `AIC_ERROR_CODE_NOT_READY`
+- `AIC_ERROR_CODE_TOO_MANY_STREAMS`
+- `AIC_ERROR_CODE_BACKEND_UNSUPPORTED`
+- `AIC_ERROR_CODE_DEVICE_UNAVAILABLE`
+- `AIC_ERROR_CODE_DEVICE_OUT_OF_MEMORY`
+
+### Improvements
+
+- The `*_context_create` and `*_context_destroy` functions are real-time safe, so contexts can be
+  created on audio processing threads, for example to read a VAD result right after processing a
+  block. Destroying the last handle after its enhancer, VAD or handover detector still frees memory.
+
+### Bug Fixes
+
+- Fixed undefined behavior when an invalid `parameter` enum value is passed to the
+  `*_context_get_parameter` or `*_context_set_parameter` functions. These calls now return
+  `AIC_ERROR_CODE_INVALID_OPERATION` without changing parameter state or getter output.
+- Fixed a race where `aic_analyzer_reset` could be missed if the paired collector was still
+  handling a previous reset.
+
+### Platform Support
+
+- Static linking on Windows now also needs `synchronization.lib` (MSVC) or `-lsynchronization`
+  (`*-pc-windows-gnullvm`), and the `*-pc-windows-gnullvm` packages no longer need `-lunwind`.
+  `native-static-libs.txt` in each package lists the full set.
+
+## 0.26.0 - 2026-11-05
 
 ### Breaking Changes
 

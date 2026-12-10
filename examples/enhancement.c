@@ -51,12 +51,12 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
-  // Processor creation with license key
-  struct AicProcessor *processor        = NULL;
-  enum AicErrorCode    processor_result = aic_processor_create(&processor, model, license, NULL);
-  if (processor_result != AIC_ERROR_CODE_SUCCESS) {
-    if (!print_error(processor_result)) {
-      printf("Processor creation failed with error: %d\n", processor_result);
+  // Enhancer creation with license key
+  struct AicEnhancer *enhancer        = NULL;
+  enum AicErrorCode   enhancer_result = aic_enhancer_create(&enhancer, model, license, NULL);
+  if (enhancer_result != AIC_ERROR_CODE_SUCCESS) {
+    if (!print_error(enhancer_result)) {
+      printf("Enhancer creation failed with error: %d\n", enhancer_result);
     }
     aic_model_destroy(model);
     return 1;
@@ -67,13 +67,13 @@ int main(int argc, char *argv[]) {
   size_t   block_size;
   if (aic_model_get_optimal_sample_rate(model, &sample_rate) != AIC_ERROR_CODE_SUCCESS) {
     printf("Failed to read optimal sample rate\n");
-    aic_processor_destroy(processor);
+    aic_enhancer_destroy(enhancer);
     aic_model_destroy(model);
     return 1;
   }
   if (aic_model_get_optimal_block_size(model, sample_rate, &block_size) != AIC_ERROR_CODE_SUCCESS) {
     printf("Failed to read optimal block size\n");
-    aic_processor_destroy(processor);
+    aic_enhancer_destroy(enhancer);
     aic_model_destroy(model);
     return 1;
   }
@@ -81,19 +81,18 @@ int main(int argc, char *argv[]) {
   printf("Optimal block size: %zu\n", block_size);
 
   // Initialize with basic audio config
-  if (aic_processor_initialize(processor, sample_rate, block_size, false) !=
-      AIC_ERROR_CODE_SUCCESS) {
-    printf("Processor initialization failed\n");
-    aic_processor_destroy(processor);
+  if (aic_enhancer_initialize(enhancer, sample_rate, block_size, false) != AIC_ERROR_CODE_SUCCESS) {
+    printf("Enhancer initialization failed\n");
+    aic_enhancer_destroy(enhancer);
     aic_model_destroy(model);
     return 1;
   }
 
-  // Optional energy VAD: reuse this processor's enhanced signal without a dedicated VAD model.
+  // Optional energy VAD: reuse this enhancer's enhanced signal without a dedicated VAD model.
   struct AicEnergyVadContext *energy_vad = NULL;
-  if (aic_energy_vad_context_create(&energy_vad, processor) != AIC_ERROR_CODE_SUCCESS) {
+  if (aic_energy_vad_context_create(&energy_vad, enhancer) != AIC_ERROR_CODE_SUCCESS) {
     printf("Energy VAD context creation failed\n");
-    aic_processor_destroy(processor);
+    aic_enhancer_destroy(enhancer);
     aic_model_destroy(model);
     return 1;
   }
@@ -103,12 +102,12 @@ int main(int argc, char *argv[]) {
   if (!audio_buffer) {
     printf("Audio buffer allocation failed\n");
     aic_energy_vad_context_destroy(energy_vad);
-    aic_processor_destroy(processor);
+    aic_enhancer_destroy(enhancer);
     aic_model_destroy(model);
     return 1;
   }
 
-  enum AicErrorCode process_result = aic_processor_process(processor, audio_buffer, block_size);
+  enum AicErrorCode process_result = aic_enhancer_process(enhancer, audio_buffer, block_size);
 
   if (process_result != AIC_ERROR_CODE_SUCCESS) {
     if (!print_error(process_result)) {
@@ -116,7 +115,7 @@ int main(int argc, char *argv[]) {
     }
     free(audio_buffer);
     aic_energy_vad_context_destroy(energy_vad);
-    aic_processor_destroy(processor);
+    aic_enhancer_destroy(enhancer);
     aic_model_destroy(model);
     return 1;
   } else {
@@ -129,46 +128,48 @@ int main(int argc, char *argv[]) {
     printf("Speech detected: %s\n", speech_detected ? "yes" : "no");
   }
 
-  // Processor context handle for thread-safe control APIs
-  struct AicProcessorContext *proc_context = NULL;
-  enum AicErrorCode proc_context_result    = aic_processor_context_create(&proc_context, processor);
-  if (proc_context_result != AIC_ERROR_CODE_SUCCESS) {
-    printf("Processor context creation failed with error: %d\n", proc_context_result);
+  // Enhancer context handle for thread-safe control APIs
+  struct AicEnhancerContext *enhancer_context = NULL;
+  enum AicErrorCode          enhancer_context_result =
+      aic_enhancer_context_create(&enhancer_context, enhancer);
+  if (enhancer_context_result != AIC_ERROR_CODE_SUCCESS) {
+    printf("Enhancer context creation failed with error: %d\n", enhancer_context_result);
     free(audio_buffer);
     aic_energy_vad_context_destroy(energy_vad);
-    aic_processor_destroy(processor);
+    aic_enhancer_destroy(enhancer);
     aic_model_destroy(model);
     return 1;
   }
 
   // Test reset functionality
-  if (aic_processor_context_reset(proc_context) == AIC_ERROR_CODE_SUCCESS) {
-    printf("Processor reset succeeded\n");
+  if (aic_enhancer_context_reset(enhancer_context) == AIC_ERROR_CODE_SUCCESS) {
+    printf("Enhancer reset succeeded\n");
   }
 
   // Test parameter setting and getting
-  if (aic_processor_context_set_parameter(proc_context, AIC_PROCESSOR_PARAMETER_ENHANCEMENT_LEVEL,
-                                          0.7f) == AIC_ERROR_CODE_SUCCESS) {
+  if (aic_enhancer_context_set_parameter(enhancer_context, AIC_ENHANCER_PARAMETER_ENHANCEMENT_LEVEL,
+                                         0.7f) == AIC_ERROR_CODE_SUCCESS) {
     printf("Enhancement parameter set successfully\n");
 
     float value;
-    if (aic_processor_context_get_parameter(proc_context, AIC_PROCESSOR_PARAMETER_ENHANCEMENT_LEVEL,
-                                            &value) == AIC_ERROR_CODE_SUCCESS) {
+    if (aic_enhancer_context_get_parameter(enhancer_context,
+                                           AIC_ENHANCER_PARAMETER_ENHANCEMENT_LEVEL,
+                                           &value) == AIC_ERROR_CODE_SUCCESS) {
       printf("Enhancement level: %f\n", value);
     }
   }
 
   // Get the delay applied to the audio
   uintptr_t delay;
-  if (aic_processor_context_get_audio_delay(proc_context, &delay) == AIC_ERROR_CODE_SUCCESS) {
+  if (aic_enhancer_context_get_audio_delay(enhancer_context, &delay) == AIC_ERROR_CODE_SUCCESS) {
     printf("Audio delay: %zu samples\n", delay);
   }
 
   // Clean up
   free(audio_buffer);
   aic_energy_vad_context_destroy(energy_vad);
-  aic_processor_context_destroy(proc_context);
-  aic_processor_destroy(processor);
+  aic_enhancer_context_destroy(enhancer_context);
+  aic_enhancer_destroy(enhancer);
   aic_model_destroy(model);
   printf("All tests completed\n");
   return 0;

@@ -51,9 +51,9 @@ int main() {
     struct AicModel* model = NULL;
     aic_model_create_from_file(&model, "path/to/model.aicmodel");
 
-    // Create processor with license key
-    struct AicProcessor* processor = NULL;
-    aic_processor_create(&processor, model, license_key, NULL);
+    // Create enhancer with license key
+    struct AicEnhancer* enhancer = NULL;
+    aic_enhancer_create(&enhancer, model, license_key, NULL);
 
     // Get optimal configuration
     uint32_t sample_rate;
@@ -61,16 +61,16 @@ int main() {
     aic_model_get_optimal_sample_rate(model, &sample_rate);
     aic_model_get_optimal_block_size(model, sample_rate, &block_size);
 
-    // Initialize processor with optimal settings
-    aic_processor_initialize(processor, sample_rate, block_size, false);
+    // Initialize enhancer with optimal settings
+    aic_enhancer_initialize(enhancer, sample_rate, block_size, false);
 
     // Process audio (Mono only)
     float* audio = (float*) calloc(block_size, sizeof(float));
-    aic_processor_process(processor, audio, block_size);
+    aic_enhancer_process(enhancer, audio, block_size);
 
     // Cleanup
     free(audio);
-    aic_processor_destroy(processor);
+    aic_enhancer_destroy(enhancer);
     aic_model_destroy(model);
     return 0;
 }
@@ -91,7 +91,7 @@ ones.
 Licensing and model type are checked when you create an object:
 
 ```c
-enum AicErrorCode result = aic_processor_create(&processor, model, license_key, NULL);
+enum AicErrorCode result = aic_enhancer_create(&enhancer, model, license_key, NULL);
 
 switch (result) {
     case AIC_ERROR_CODE_SUCCESS:
@@ -114,7 +114,7 @@ switch (result) {
 }
 ```
 
-`aic_processor_process`, `aic_vad_process`, and `aic_analyzer_analyze_buffered` return
+`aic_enhancer_process`, `aic_vad_process`, and `aic_analyzer_analyze_buffered` return
 `AIC_ERROR_CODE_PROCESSING_NOT_ALLOWED` when the SDK key was not authorized or usage reporting
 failed, usually a missing internet connection. This can appear mid-stream and not only at startup,
 so handle it where you process audio, not just during setup.
@@ -145,7 +145,7 @@ if (result != AIC_ERROR_CODE_SUCCESS) {
 }
 ```
 
-A single loaded model handle can be reused to create multiple processors, VADs,
+A single loaded model handle can be reused to create multiple enhancers, VADs,
 or analyzers, according to the model type.
 
 #### From Memory Buffer
@@ -180,21 +180,21 @@ aic_model_get_optimal_block_size(model, 48000, &optimal_block_size);
 printf("Optimal block size at 48kHz: %zu\n", optimal_block_size);
 ```
 
-### Configuring the Processor
+### Configuring the Enhancer
 
-Initialize the processor for the format you will feed it, either the model's optimal configuration
+Initialize the enhancer for the format you will feed it, either the model's optimal configuration
 (see [Model Information](#model-information)) for the lowest delay, or whatever your host delivers:
 
 ```c
-// Create processor with license key
-struct AicProcessor* processor = NULL;
-aic_processor_create(&processor, model, license_key, NULL);
+// Create enhancer with license key
+struct AicEnhancer* enhancer = NULL;
+aic_enhancer_create(&enhancer, model, license_key, NULL);
 
 // Parameters: sample_rate, block_size, variable_block_size
-aic_processor_initialize(processor, sample_rate, block_size, false);
+aic_enhancer_initialize(enhancer, sample_rate, block_size, false);
 
 // Any supported configuration works, for example 480 samples at 48 kHz
-aic_processor_initialize(processor, 48000, 480, false);
+aic_enhancer_initialize(enhancer, 48000, 480, false);
 ```
 
 `variable_block_size` describes how your host delivers audio. Leave it `false` when every call
@@ -206,8 +206,8 @@ buffering and therefore more delay. Calls larger than `block_size` are always re
 The same flag exists on `aic_vad_initialize` and `aic_collector_initialize` and means the same
 thing there.
 
-You can create multiple independent processors from the same enhancement model handle.
-Each processor shares the underlying model data internally.
+You can create multiple independent enhancers from the same enhancement model handle.
+Each enhancer shares the underlying model data internally.
 
 ### Processing Audio
 
@@ -217,39 +217,39 @@ size_t audio_len = block_size;
 float* audio_ptr = (float*) calloc(audio_len, sizeof(float));
 
 // Process audio in-place
-aic_processor_process(processor, audio_ptr, audio_len);
+aic_enhancer_process(enhancer, audio_ptr, audio_len);
 
 free(audio_ptr);
 ```
 
-### Processor Context
+### Enhancer Context
 
-The processor context provides thread-safe access to processor control APIs:
+The enhancer context provides thread-safe access to enhancer control APIs:
 
 ```c
-// Create processor context for thread-safe control
-struct AicProcessorContext* context = NULL;
-aic_processor_context_create(&context, processor);
+// Create enhancer context for thread-safe control
+struct AicEnhancerContext* context = NULL;
+aic_enhancer_context_create(&context, enhancer);
 
 // Get the delay applied to the audio in samples
 size_t delay;
-aic_processor_context_get_audio_delay(context, &delay);
+aic_enhancer_context_get_audio_delay(context, &delay);
 printf("Audio delay: %zu samples\n", delay);
 
-// Reset processor state (clears internal buffers)
-aic_processor_context_reset(context);
+// Reset enhancer state (clears internal buffers)
+aic_enhancer_context_reset(context);
 
 // Set enhancement parameters
-aic_processor_context_set_parameter(context, AIC_PROCESSOR_PARAMETER_ENHANCEMENT_LEVEL, 0.8f);
-aic_processor_context_set_parameter(context, AIC_PROCESSOR_PARAMETER_BYPASS, 0.0f);
+aic_enhancer_context_set_parameter(context, AIC_ENHANCER_PARAMETER_ENHANCEMENT_LEVEL, 0.8f);
+aic_enhancer_context_set_parameter(context, AIC_ENHANCER_PARAMETER_BYPASS, 0.0f);
 
 // Get parameter values
 float level;
-aic_processor_context_get_parameter(context, AIC_PROCESSOR_PARAMETER_ENHANCEMENT_LEVEL, &level);
+aic_enhancer_context_get_parameter(context, AIC_ENHANCER_PARAMETER_ENHANCEMENT_LEVEL, &level);
 printf("Enhancement level: %.2f\n", level);
 
 // Cleanup
-aic_processor_context_destroy(context);
+aic_enhancer_context_destroy(context);
 ```
 
 ### Voice Activity Detection (VAD)
@@ -312,7 +312,7 @@ printf("VAD prediction delay: %zu samples\n", prediction_delay);
 #### Running the VAD
 
 Drive the VAD one mono block at a time, then read the prediction. Unlike
-`aic_processor_process`, the input is read-only and is not modified:
+`aic_enhancer_process`, the input is read-only and is not modified:
 
 ```c
 float* audio_ptr = (float*) calloc(block_size, sizeof(float));
@@ -352,9 +352,9 @@ aic_model_destroy(vad_model);
 ### Combining Enhancement and VAD
 
 Enhancement and dedicated model-based VAD are independent objects, each with its own model. Run them side by side and
-**feed the VAD the original input audio, not the processor's output.**
+**feed the VAD the original input audio, not the enhancer's output.**
 
-Create an `AicVad` from a VAD model and an `AicProcessor` from an enhancement model as shown
+Create an `AicVad` from a VAD model and an `AicEnhancer` from an enhancement model as shown
 above, each with its own context. Initialize both for the same sample rate and block size, the
 format your host delivers. The two models may report different optimal configurations, which does
 not prevent running them on a common one.
@@ -364,7 +364,7 @@ so calling it first is all it takes to keep the VAD on the unprocessed signal:
 
 ```c
 aic_vad_process(vad, audio_ptr, audio_len);              // reads the original input
-aic_processor_process(processor, audio_ptr, audio_len);  // enhances it in-place
+aic_enhancer_process(enhancer, audio_ptr, audio_len);  // enhances it in-place
 
 bool is_speech_detected;
 aic_vad_context_is_speech_detected(vad_context, &is_speech_detected);
@@ -375,34 +375,34 @@ Because both objects read the same input, their delays are independent:
 ```c
 size_t prediction_delay, audio_delay;
 aic_vad_context_get_prediction_delay(vad_context, &prediction_delay);
-aic_processor_context_get_audio_delay(proc_context, &audio_delay);
+aic_enhancer_context_get_audio_delay(proc_context, &audio_delay);
 
 // The enhanced audio lags the input by audio_delay.
 // The VAD prediction lags the same input by prediction_delay.
 ```
 
-Avoid chaining the two, meaning feeding the processor's output into the VAD. Enhancement is
+Avoid chaining the two, meaning feeding the enhancer's output into the VAD. Enhancement is
 designed to change the signal, so the VAD would be detecting speech in audio that no longer
 matches what its model expects, and the prediction would then lag the original input by
 `audio_delay + prediction_delay`.
 
 ### Energy VAD from Enhancement
 
-An enhancement processor can also detect speech from the energy of its enhanced signal.
-Create an energy VAD context off the audio thread, before processing starts:
+An enhancer can also detect speech from the energy of its enhanced signal.
+Create an energy VAD context before processing starts:
 
 ```c
 struct AicEnergyVadContext* energy_vad = NULL;
-aic_energy_vad_context_create(&energy_vad, processor);
+aic_energy_vad_context_create(&energy_vad, enhancer);
 aic_energy_vad_context_set_parameter(
     energy_vad, AIC_VAD_PARAMETER_SENSITIVITY, 6.0f);
 
 // In the audio callback, enhancement also updates the energy detector.
-aic_processor_process(processor, audio_ptr, audio_len);
+aic_enhancer_process(enhancer, audio_ptr, audio_len);
 bool speech_detected;
 aic_energy_vad_context_is_speech_detected(energy_vad, &speech_detected);
 
-// Release off the audio thread when finished.
+// Release when finished.
 aic_energy_vad_context_destroy(energy_vad);
 ```
 
@@ -411,12 +411,12 @@ or running a second model. Sensitivity ranges from 1 to 15: higher values lower 
 threshold and detect quieter signals. The VAD reports a binary decision and has no probability API.
 Speech hold and minimum speech duration are also configurable through `aic_energy_vad_context_set_parameter`.
 
-Energy VAD contexts from one processor share settings and predictions. Creating the first
-context enables detection for the processor's lifetime, including inference while
+Energy VAD contexts from one enhancer share settings and predictions. Creating the first
+context enables detection for the enhancer's lifetime, including inference while
 bypassed or fully dry. Destroying a context only releases that handle.
-`aic_energy_vad_context_reset` resets the energy VAD without resetting the processor.
-Resetting the processor also resets its energy VAD. Handles may outlive their processor,
-but their predictions then stop updating. Refresh bearer tokens through the processor context.
+`aic_energy_vad_context_reset` resets the energy VAD without resetting the enhancer.
+Resetting the enhancer also resets its energy VAD. Handles may outlive their enhancer,
+but their predictions then stop updating. Refresh bearer tokens through the enhancer context.
 
 `aic_energy_vad_context_get_prediction_delay` reports the enhancement signal-path delay
 in host-rate samples. Minimum speech and hold settings additionally affect decision timing.
@@ -435,7 +435,7 @@ struct AicAnalyzer* analyzer = NULL;
 // Create an analyzer pair with your license key
 aic_analyzer_pair_create(&collector, &analyzer, analysis_model, license_key);
 
-// Initialize the collector, similar to the processor initialization
+// Initialize the collector, similar to the enhancer initialization
 aic_collector_initialize(collector, sample_rate, block_size, false);
 ```
 
@@ -443,7 +443,7 @@ You can create multiple independent analyzer pairs from the same analysis model 
 Each analyzer shares the underlying model data internally.
 
 Buffer the audio with `aic_collector_buffer`, from your audio callback. Unlike
-`aic_processor_process`, the input is read-only and is not modified:
+`aic_enhancer_process`, the input is read-only and is not modified:
 
 ```c
 // Mono audio block
@@ -504,7 +504,7 @@ make run-analyzer
 You can specify a model to use with any of the examples:
 
 ```bash
-make run-enhancement MODEL_PATH="path/to/your/processor-model.aicmodel"
+make run-enhancement MODEL_PATH="path/to/your/enhancer-model.aicmodel"
 make run-vad MODEL_PATH="path/to/your/vad-model.aicmodel"
 make run-analyzer MODEL_PATH="path/to/your/analyzer-model.aicmodel"
 ```
